@@ -1,76 +1,40 @@
 import { DateTime } from 'luxon'
-import Movie from '#models/movie'
+import type Movie from '#models/movie'
 import tmdbService from '#services/tmdb_service'
+import { toMovieAttributes, type MovieAttributes } from '#services/tmdb_movie_mapper'
 
-export type MovieSyncChanges = Record<
-  string,
-  {
-    old: unknown
-    new: unknown
-  }
->
+export type MovieSyncChanges = Record<string, { old: unknown; new: unknown }>
+
+function toComparable(value: unknown) {
+  return value instanceof DateTime ? value.toISODate() : value
+}
 
 export default class MovieSyncService {
-  async syncMovie(tmdbId: number): Promise<MovieSyncChanges> {
-    // Récupération du film depuis TMDB
-    const tmdbMovie = await tmdbService.find(tmdbId)
+  /**
+   * Met à jour un film de la base à partir de son détail TMDB.
+   * N'écrit en base que si au moins une colonne a changé, et renvoie
+   * les colonnes modifiées avec leur ancienne et leur nouvelle valeur.
+   */
+  async sync(movie: Movie): Promise<MovieSyncChanges> {
+    const tmdbMovie = await tmdbService.find(movie.tmdbId)
+    const data = toMovieAttributes(tmdbMovie)
 
-    // Conversion TMDB -> modèle : tout le mapping est centralisé ici
-    const data = {
-      tmdbId: tmdbMovie.id,
-      title: tmdbMovie.title,
-      originalTitle: tmdbMovie.original_title || null,
-      overview: tmdbMovie.overview || null,
-      posterPath: tmdbMovie.poster_path,
-      backdropPath: tmdbMovie.backdrop_path,
-      releaseDate: tmdbMovie.release_date
-        ? DateTime.fromISO(tmdbMovie.release_date)
-        : null,
-      voteAverage: tmdbMovie.vote_average,
-      voteCount: tmdbMovie.vote_count,
-      popularity: tmdbMovie.popularity,
-      originalLanguage: tmdbMovie.original_language || null,
-    }
-
-    //Recherche du film dans la base
-    const movie = await Movie.findBy('tmdbId', tmdbId)
-
-    // Si le film n'existe pas, on le crée
-    if (!movie) {
-      await Movie.create(data)
-
-      return Object.fromEntries(
-        Object.entries(data).map(([key, value]) => [
-          key,
-          { old: null, new: value },
-        ])
-      )
-    }
-
-    // Comparaison des anciennes et nouvelles valeurs
     const changes: MovieSyncChanges = {}
+    const updates: Record<string, unknown> = {}
 
-    for (const [key, newValue] of Object.entries(data)) {
-      const oldValue = movie[key as keyof Movie]
+    for (const key of Object.keys(data) as (keyof MovieAttributes)[]) {
+      const oldValue = toComparable(movie[key])
+      const newValue = toComparable(data[key])
 
-      const oldComparable =
-        oldValue instanceof DateTime ? oldValue.toISODate() : oldValue
-
-      const newComparable =
-        newValue instanceof DateTime ? newValue.toISODate() : newValue
-
-      if (oldComparable !== newComparable) {
-        changes[key] = {
-          old: oldComparable,
-          new: newComparable,
-        }
-
-        ;(movie as any)[key] = newValue
+      if (oldValue !== newValue) {
+        changes[key] = { old: oldValue, new: newValue }
+        updates[key] = data[key]
       }
     }
 
-    // Pas de modification = pas de requête SQL
+    // Aucun changement = aucune requête SQL
     if (Object.keys(changes).length > 0) {
+      movie.merge(updates as Partial<MovieAttributes>)
       await movie.save()
     }
 
