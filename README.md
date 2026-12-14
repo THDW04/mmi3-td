@@ -27,3 +27,27 @@ Le seeder et le service de synchronisation utilisent maintenant cette même fonc
 J'ai également modifié le service de synchronisation : il reçoit désormais directement un objet `Movie` avec la méthode `sync(movie)`. La recherche du film sera réalisée par le job à l'étape suivante. Le service peut ainsi se concentrer sur la comparaison des informations et leur mise à jour.
 
 Enfin, les dates sont normalisées au format `AAAA-MM-JJ` pour éviter de détecter des modifications uniquement liées à leur format.
+
+## Étape 3 : Les jobs de synchronisation
+
+J'ai créé deux jobs pour organiser la synchronisation des films.
+
+Le premier, `SyncMovieJob`, permet de synchroniser un film individuellement. Il recherche d'abord le film dans la base de données, puis appelle le service de synchronisation créé à l'étape précédente.
+
+Le deuxième, `SyncAllMoviesJob`, récupère les films présents dans la base et crée un job individuel pour chacun d'eux. Tous ces jobs sont envoyés dans la file `tmdb`.
+
+J'ai également ajouté une gestion des erreurs : les erreurs temporaires peuvent entraîner de nouvelles tentatives avec un délai progressif, tandis qu'une réponse 404 ne doit pas être réessayée. Si un film a été supprimé entre-temps, son job se termine sans provoquer d'erreur.
+
+Ainsi je peux isoler les erreurs et traiter plusieurs films indépendamment.
+
+## Étape 4 : Planifier la synchronisation
+
+L'objectif était d'automatiser la synchronisation du catalogue pour qu'elle soit exécutée chaque nuit à 3 h du matin.
+
+J'ai utilisé le scheduler fourni par `@adonisjs/queue`, configuré dans le fichier `start/scheduler.ts`.
+
+J'ai programmé le job `SyncAllMoviesJob` avec une expression cron et le fuseau horaire `Europe/Paris`.
+
+J'ai également attribué un identifiant unique à cette planification afin d'éviter de créer plusieurs planifications identiques lors des redémarrages de l'application.
+
+Le scheduler enregistre la tâche et le worker se charge ensuite de traiter les jobs envoyés dans la file.
