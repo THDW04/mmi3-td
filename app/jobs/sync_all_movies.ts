@@ -1,22 +1,30 @@
 import { Job } from '@adonisjs/queue'
-import type { JobOptions } from '@adonisjs/queue/types'
+import Movie from '#models/movie'
+import SyncMovieJob from '#jobs/sync_movie'
+import logger from '@adonisjs/core/services/logger'
 
-interface SyncAllMoviesPayload {
-  // Define your payload type here
-}
-
-export default class SyncAllMovies extends Job<SyncAllMoviesPayload> {
-  static options: JobOptions = {
-    queue: 'default',
-    maxRetries: 3,
+export default class SyncAllMoviesJob extends Job {
+  static options = {
+    queue: 'tmdb',
   }
 
   async execute() {
-    // Your job logic here
-    console.log('Processing SyncAllMovies', this.payload)
-  }
+    const movies = await Movie.query().select('id')
 
-  async failed(error: Error) {
-    console.error('SyncAllMovies failed:', error.message)
+    if (movies.length === 0) {
+      logger.info('Aucun film à synchroniser.')
+      return
+    }
+
+    const payloads = movies.map((movie) => ({
+      movieId: movie.id,
+    }))
+
+    const { jobIds } = await SyncMovieJob.dispatchMany(payloads)
+      .toQueue('tmdb')
+
+    logger.info(
+      `${jobIds.length} jobs de synchronisation ajoutés à la file tmdb.`
+    )
   }
 }
