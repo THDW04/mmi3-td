@@ -16,7 +16,7 @@ J'ai également configuré le nombre de tâches pouvant être traitées simultan
 
 ## Étape 2 : Mettre à jour un film depuis TMDB
 
-L'objectif de cette étape était de pouvoir synchroniser les informations d'un film depuis l'API TMDB avec celles enregistrées dans notre base de données.
+Pour cette étape, l'objectif était de pouvoir synchroniser les informations d'un film depuis l'API TMDB avec celles enregistrées dans notre base de données.
 
 J'ai d'abord identifié un problème de duplication : la conversion des données TMDB vers le modèle Movie était réalisée à deux endroits différents, dans le seeder et dans le service de synchronisation.
 
